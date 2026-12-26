@@ -1,0 +1,413 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Chat Backend API - Thunder Client",
+    "version": "1.0.0",
+    "description": "OpenAPI collection for importing into Thunder Client. Register two users, log each in, then use their access tokens and returned IDs for the authenticated requests."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:3000"
+    }
+  ],
+  "tags": [
+    { "name": "Health" },
+    { "name": "Authentication" },
+    { "name": "Users" },
+    { "name": "Chats" },
+    { "name": "Messages" }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": ["Health"],
+        "summary": "Check API liveness",
+        "operationId": "health",
+        "responses": { "200": { "description": "API is running" } }
+      }
+    },
+    "/ready": {
+      "get": {
+        "tags": ["Health"],
+        "summary": "Check MySQL and Firestore readiness",
+        "operationId": "ready",
+        "responses": {
+          "200": { "description": "Both databases are reachable" },
+          "503": { "description": "A database is unavailable" }
+        }
+      }
+    },
+    "/auth/register": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Register Alice (change email if it already exists)",
+        "operationId": "register",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password"],
+                "properties": {
+                  "email": { "type": "string", "format": "email", "example": "alice@example.com" },
+                  "password": { "type": "string", "minLength": 12, "maxLength": 128, "example": "ChatTest-Alice-2026!" },
+                  "displayName": { "type": "string", "maxLength": 64, "example": "Alice" }
+                }
+              },
+              "example": {
+                "email": "alice@example.com",
+                "password": "ChatTest-Alice-2026!",
+                "displayName": "Alice"
+              }
+            }
+          }
+        },
+        "responses": { "201": { "description": "User profile created; no token is issued yet" } }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Log in (repeat for Bob with Bob's credentials)",
+        "operationId": "login",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password"],
+                "properties": {
+                  "email": { "type": "string", "format": "email", "example": "alice@example.com" },
+                  "password": { "type": "string", "minLength": 1, "maxLength": 128, "example": "ChatTest-Alice-2026!" }
+                }
+              },
+              "example": {
+                "email": "alice@example.com",
+                "password": "ChatTest-Alice-2026!"
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Access token returned; refresh cookie is set" } }
+      }
+    },
+    "/auth/refresh": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Refresh the access token",
+        "description": "Uses the refreshToken cookie set by /auth/login. Thunder Client should retain the cookie for this localhost API.",
+        "operationId": "refresh",
+        "responses": { "200": { "description": "Refresh cookie rotated and new access token returned" } }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Log out",
+        "description": "Uses and clears the refreshToken cookie set by /auth/login.",
+        "operationId": "logout",
+        "responses": { "200": { "description": "Refresh session revoked and cookie cleared" } }
+      }
+    },
+    "/users/{userId}": {
+      "get": {
+        "tags": ["Users"],
+        "summary": "Get the authenticated user's profile",
+        "operationId": "getUser",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid", "example": "badf0bb9-71f4-41ef-b2fb-88db0cf6b669" }
+          }
+        ],
+        "responses": { "200": { "description": "User profile" } }
+      }
+    },
+    "/chat/create": {
+      "post": {
+        "tags": ["Chats"],
+        "summary": "Create or get a direct chat between Alice and Bob",
+        "operationId": "createDirectChat",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["userAId", "userBId"],
+                "properties": {
+                  "userAId": { "type": "string", "format": "uuid", "example": "badf0bb9-71f4-41ef-b2fb-88db0cf6b669" },
+                  "userBId": { "type": "string", "format": "uuid", "example": "970282e1-2b77-4b37-950d-e470197c43ea" }
+                }
+              },
+              "example": {
+                "userAId": "badf0bb9-71f4-41ef-b2fb-88db0cf6b669",
+                "userBId": "970282e1-2b77-4b37-950d-e470197c43ea"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Direct chat created" },
+          "200": { "description": "Existing direct chat returned" }
+        }
+      }
+    },
+    "/user/{userId}/chats": {
+      "get": {
+        "tags": ["Chats"],
+        "summary": "List chats for the authenticated user",
+        "operationId": "listUserChats",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid", "example": "badf0bb9-71f4-41ef-b2fb-88db0cf6b669" }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 50 }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "maxLength": 512, "example": "eyJhIjoiMjAyNi0xMi0yNVQxMDowMDowMC4wMDBaIiwiaSI6ImJhZGYwYmI5LTcxZjQtNDFlZi1iMmZiLTg4ZGIwY2Y2YjY2OSJ9" }
+          }
+        ],
+        "responses": { "200": { "description": "The user's direct chats" } }
+      }
+    },
+    "/chat/{chatId}": {
+      "get": {
+        "tags": ["Chats"],
+        "summary": "Get a direct chat and its members",
+        "operationId": "getChat",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "chatId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid", "example": "6abae1ba-ec32-4371-927e-b6b11870a5f3" }
+          }
+        ],
+        "responses": { "200": { "description": "Direct chat details" } }
+      }
+    },
+    "/chat/{chatId}/message/send": {
+      "post": {
+        "tags": ["Messages"],
+        "summary": "Send a message",
+        "operationId": "sendMessage",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "chatId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid", "example": "6abae1ba-ec32-4371-927e-b6b11870a5f3" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["text"],
+                "properties": {
+                  "text": { "type": "string", "minLength": 1, "maxLength": 4000, "example": "Hi Bob!" },
+                  "clientMessageId": { "type": "string", "format": "uuid", "example": "3f1c2a8e-5b7d-4c9e-9a1f-2d6b8e4c7a10" }
+                }
+              },
+              "example": {
+                "text": "Hi Bob!",
+                "clientMessageId": "3f1c2a8e-5b7d-4c9e-9a1f-2d6b8e4c7a10"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Message created" },
+          "200": { "description": "Idempotent retry returned the existing message" }
+        }
+      }
+    },
+    "/chat/{chatId}/messages": {
+      "get": {
+        "tags": ["Messages"],
+        "summary": "List messages",
+        "operationId": "listMessages",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "chatId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid", "example": "6abae1ba-ec32-4371-927e-b6b11870a5f3" }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 50 }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "integer", "minimum": 1, "example": 10 }
+          }
+        ],
+        "responses": { "200": { "description": "Messages ordered oldest first within the page" } }
+      }
+    },
+    "/chat/{chatId}/message/{messageId}/read": {
+      "post": {
+        "tags": ["Messages"],
+        "summary": "Mark a message as read (use Bob's token)",
+        "operationId": "markMessageRead",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "chatId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid", "example": "6abae1ba-ec32-4371-927e-b6b11870a5f3" }
+          },
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,128}$", "example": "ie0nzQKdzzw3aEGpptPR" }
+          }
+        ],
+        "responses": { "200": { "description": "Read receipt recorded" } }
+      }
+    },
+    "/chat/{chatId}/lastseen": {
+      "get": {
+        "tags": ["Messages"],
+        "summary": "List members' last-seen pointers",
+        "operationId": "listLastSeen",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "chatId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid", "example": "6abae1ba-ec32-4371-927e-b6b11870a5f3" }
+          }
+        ],
+        "responses": { "200": { "description": "Last-seen pointers" } }
+      },
+      "post": {
+        "tags": ["Messages"],
+        "summary": "Update last seen (use the message ID returned by send)",
+        "operationId": "updateLastSeen",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "chatId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid", "example": "6abae1ba-ec32-4371-927e-b6b11870a5f3" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["messageId"],
+                "properties": {
+                  "messageId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,128}$", "example": "ie0nzQKdzzw3aEGpptPR" }
+                }
+              },
+              "example": { "messageId": "ie0nzQKdzzw3aEGpptPR" }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Last-seen pointer updated" } }
+      }
+    },
+    "/chat/{chatId}/message/{messageId}": {
+      "patch": {
+        "tags": ["Messages"],
+        "summary": "Edit your message",
+        "operationId": "editMessage",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "chatId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid", "example": "6abae1ba-ec32-4371-927e-b6b11870a5f3" }
+          },
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,128}$", "example": "ie0nzQKdzzw3aEGpptPR" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["text"],
+                "properties": { "text": { "type": "string", "minLength": 1, "maxLength": 4000, "example": "Hi Bob! (edited)" } }
+              },
+              "example": { "text": "Hi Bob! (edited)" }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Edited message" } }
+      },
+      "delete": {
+        "tags": ["Messages"],
+        "summary": "Soft-delete your message",
+        "operationId": "deleteMessage",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "chatId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid", "example": "6abae1ba-ec32-4371-927e-b6b11870a5f3" }
+          },
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,128}$", "example": "ie0nzQKdzzw3aEGpptPR" }
+          }
+        ],
+        "responses": { "200": { "description": "Message soft-deleted" } }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  }
+}

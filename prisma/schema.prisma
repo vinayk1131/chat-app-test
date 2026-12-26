@@ -1,0 +1,76 @@
+// Relational part of the chat backend: users, chats and memberships.
+// Messages, read receipts and last-seen pointers live in Firestore.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  runtime             = "nodejs"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum ChatType {
+  direct
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Char(36)
+  username     String?  @unique @db.VarChar(32)
+  email        String?  @unique @db.VarChar(254)
+  passwordHash String?  @map("password_hash") @db.VarChar(255)
+  displayName  String?  @map("display_name") @db.VarChar(64)
+  createdAt    DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  memberships     ChatMember[]
+  createdChats    Chat[]
+  refreshSessions RefreshSession[]
+
+  @@map("users")
+}
+
+model RefreshSession {
+  id        String   @id @db.Char(36)
+  userId    String   @map("user_id") @db.Char(36)
+  tokenHash String   @map("token_hash") @db.Char(64)
+  expiresAt DateTime @map("expires_at") @db.DateTime(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt], map: "refresh_sessions_user_expires_idx")
+  @@map("refresh_sessions")
+}
+
+model Chat {
+  id             String   @id @default(uuid()) @db.Char(36)
+  type           ChatType
+  /// "<smallerUserId>:<largerUserId>". The unique index makes create-or-get race-free.
+  directKey      String   @unique @map("direct_key") @db.VarChar(73)
+  createdById    String   @map("created_by") @db.Char(36)
+  createdAt      DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  /// Bumped on every message; drives chat-list ordering.
+  lastActivityAt DateTime @default(now()) @map("last_activity_at") @db.DateTime(3)
+
+  createdBy User         @relation(fields: [createdById], references: [id])
+  members   ChatMember[]
+
+  @@index([lastActivityAt(sort: Desc), id(sort: Desc)], map: "chats_activity_idx")
+  @@map("chats")
+}
+
+model ChatMember {
+  chatId   String     @map("chat_id") @db.Char(36)
+  userId   String     @map("user_id") @db.Char(36)
+  joinedAt DateTime   @default(now()) @map("joined_at") @db.DateTime(3)
+
+  chat Chat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([chatId, userId])
+  @@index([userId, chatId], map: "chat_members_user_id_idx")
+  @@map("chat_members")
+}
